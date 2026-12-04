@@ -40,10 +40,13 @@ def align_hcu_tokens(original, topk_ids, num_experts, block_size,
         if os.environ.get("HCU_KIMI31_LIGHTOP_MOE_ALIGN_STRICT") == "1":
             raise RuntimeError(f"Unqualified LightOp align shape: E={num_experts} block={block_size} lanes={topk_ids.numel()}")
         return original(*args)
-    if num_experts == 225 and (topk_ids.numel() == 0 or (block_size == 48 and topk_ids.numel() <= 256)):
-        from lightop_align_private import moe_align_block_size_out
-        return moe_align_block_size_out(*args)
     from lightop import moe
+
+    if num_experts == 225 and (topk_ids.numel() == 0 or (block_size == 48 and topk_ids.numel() <= 256)):
+        routing = getattr(moe, "routing", None)
+        if not getattr(routing, "MOE_ALIGN_SUPPORTS_SMALL_BLOCK48", False):
+            from lightop_align_private import moe_align_block_size_out
+            return moe_align_block_size_out(*args)
 
     align_op = getattr(moe, "moe_align_block_size_out", None)
     if align_op is None:
@@ -73,8 +76,6 @@ def around_boltop_align(original, topk_ids, block_size, num_experts, expert_map=
 def register_hooks():
     if os.environ.get("HCU_KIMI31_LIGHTOP_MOE_ALIGN") != "1":
         return
-    if os.environ.get("HCU_KIMI31_LIGHTOP_MOE_ALIGN_STRICT") == "1":
-        import lightop_align_private
     from sglang.srt.plugins.hook_registry import HookRegistry, HookType
 
     HookRegistry.register(

@@ -16,9 +16,8 @@ _ops_by_projection = {
 
 @cache
 def _ops():
-    import _kimi_decode_native as fused
-    import _kimi_kda_native as gemm
-    return fused, gemm
+    from lightop import attention, gemm_ops, moe
+    return attention, gemm_ops, moe
 
 
 @cache
@@ -39,7 +38,7 @@ def pack_model(_result, runner):
     from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
     from sglang.srt.models.kimi_k3 import KimiK3DeltaAttention
 
-    _, gemm = _ops()
+    _, gemm, _ = _ops()
     count = dict.fromkeys(_ops_by_projection, 0)
     nbytes = 0
     with torch.inference_mode():
@@ -81,11 +80,11 @@ def around_residual(original, prefix_sum, bank, cw, ow, out, nvb, score_eps, out
             selected = not write_prefix and ((nvb == 5 and m != 32) or (nvb == 6 and m < 32))
         if selected:
             ops = _ops()[0]
-            args = (prefix_sum, bank, cw, ow, out, nvb, score_eps, out_eps,
-                    addend, prefix_out, write_prefix)
-            if ops.supports_kimi_attn_residual(*args):
+            args = (prefix_sum, bank, cw, ow, out, nvb, score_eps, out_eps)
+            opts = dict(addend=addend, prefix_out=prefix_out, write_prefix=write_prefix)
+            if ops.supports_kimi_attn_residual(*args, **opts):
                 _hit("attention_residual", m)
-                return ops.kimi_attn_residual_out(*args)
+                return ops.kimi_attn_residual_out(*args, **opts)
     return original(prefix_sum, bank, cw, ow, out, nvb, score_eps, out_eps,
                     addend=addend, prefix_out=prefix_out, write_prefix=write_prefix)
 
@@ -103,7 +102,7 @@ def around_router(original, hidden_states, gating_output, correction_bias,
             and correction_bias.shape == (896,) and correction_bias.device == gating_output.device
             and correction_bias.dtype == torch.float32 and correction_bias.is_contiguous()):
         _hit("moe_router", m)
-        weights, ids = _ops()[0].moe_fused_gate(
+        weights, ids = _ops()[2].moe_fused_gate(
             gating_output, correction_bias, 1, 1, 16, 0,
             1.0 if routed_scaling_factor is None else routed_scaling_factor,
             bool(apply_routed_scaling_factor_on_output))

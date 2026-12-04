@@ -19,7 +19,7 @@ class Kimi31MoeAlignTests(unittest.TestCase):
         align, original = Mock(), Mock()
         env = {"HCU_KIMI31_LIGHTOP_MOE_ALIGN": "1",
                "HCU_KIMI31_LIGHTOP_MOE_ALIGN_MAX_LANES": "32768"}
-        modules = {"lightop": None,
+        modules = {"lightop": SimpleNamespace(moe=SimpleNamespace()),
                    "lightop_align_private": SimpleNamespace(moe_align_block_size_out=align)}
         with patch.dict(os.environ, env), patch.dict(sys.modules, modules):
             for count, block in ((0, 16), (16, 48), (256, 48)):
@@ -27,6 +27,20 @@ class Kimi31MoeAlignTests(unittest.TestCase):
                         object(), object(), object())
                 MODULE.align_hcu_tokens(original, *args)
                 align.assert_called_with(*args)
+        original.assert_not_called()
+
+    def test_ep4_small_block48_and_empty_use_updated_lightop(self):
+        align, original = Mock(), Mock()
+        routing = SimpleNamespace(MOE_ALIGN_SUPPORTS_SMALL_BLOCK48=True)
+        moe = SimpleNamespace(routing=routing, moe_align_block_size_out=align)
+        env = {"HCU_KIMI31_LIGHTOP_MOE_ALIGN": "1"}
+        modules = {"lightop": SimpleNamespace(moe=moe), "lightop_align_private": None}
+        with patch.dict(os.environ, env), patch.dict(sys.modules, modules):
+            for count in (0, 256):
+                args = (SimpleNamespace(numel=lambda: count), 225, 48,
+                        object(), object(), object())
+                MODULE.align_hcu_tokens(original, *args)
+                align.assert_called_with(*args, None, None, None, False, True)
         original.assert_not_called()
 
     def test_ep4_verified_limit_preserves_other_expert_limits(self):

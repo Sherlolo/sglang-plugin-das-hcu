@@ -3235,3 +3235,13 @@ v022补充当前MambaPool的slot0保留合同：实际attention-DP填充可给�
 12 月 3 日历史 32 卡 EP4ETP8、128K/1K fake prefill 对照覆盖四项 Decode kernel 的实际分发。并发 1、2、4 的 TPOT 合测分别下降 3.92%、5.19%、4.02%。固定生成精度对照每轮 1/6 条 token 序列一致，端侧一致性未通过。12 月 4 日两套 4K/1K 快照启动日志均确认四项 Decode 路径及 AG32 命中。本次提交的 GPU、Graph 和整机复测待执行。
 
 本次合入验证通过 L0、离线导览快照检查与 42 项 Kimi 专项测试，其中 9 项因缺少运行时依赖跳过。全量测试与独立基线工作树的失败项目一致，两边均有 81 个失败断言和 13 个错误。
+
+### Cookbook 的 Python 依赖合并
+
+Decode 插件改用 LightOp 的 `attention`、`gemm_ops` 和 `moe` 接口，涵盖 Attention Residual、Router、QKVG、KDA 输出投影和 MoE 对齐。LightOp 源码提交为 `d459e11`。小 B48 和空输入优先使用包含相应修复的 LightOp，新旧版本由公开接口的能力标记区分。
+
+Fake prefill 精度辅助模块随插件安装，仍由 `HCU_KIMI31_QUALITY_FIXTURE=1` 启用。普通性能请求沿原路径执行。AG32 的运行时桥接和 HIP 构建入口归入 adapter 提交 `9e69a38`。插件内置原有的 12 档 M 到 block 数映射，保留显式配置文件覆盖。
+
+验证范围限于 CPU 构建、导入、脚本和单元测试。精度辅助模块通过原有 CPU mock 合同验证。AG32 wheel 在 DTK 26.10 服务镜像中构建并完成扩展导入。按本轮范围未执行 GPU 算子、跨 rank 通信、Graph 或模型服务。
+
+LightOp 的完整 wheel 已构建。两份 Cookbook 脚本均通过 CPU 导入检查，使用 gfx938 设备属性替身，并将启动调用替换成模块路径和 native 符号校验。插件全量测试的失败项与合入前一致。

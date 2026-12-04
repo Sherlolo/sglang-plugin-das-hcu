@@ -129,8 +129,8 @@ def register_hooks():
     register_flat_dp()
 
     if os.environ.get("HCU_KIMI31_QUALITY_FIXTURE") == "1":
-        import quality_fixture
-        quality_fixture.register_hooks()
+        from hcu_sglang import kimi31_quality_fixture
+        kimi31_quality_fixture.register_hooks()
 
     from hcu_sglang import kimi31_decode_lightop
     kimi31_decode_lightop.register_hooks()
