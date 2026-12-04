@@ -721,6 +721,33 @@
         "sglang.srt.model_executor.model_runner.ModelRunner.forward"
       ]
     },
+    "kimi31_decode_lightop": {
+      "source_sha": "6321f714ddd9c5da511b0cfefa0ebabc4277cf36",
+      "environment": {
+        "HCU_KIMI31_DAY0": "1",
+        "HCU_KIMI31_DECODE_BACKEND": "lightop"
+      },
+      "expected_hook_targets": [
+        "hcu_sglang.kernels.kimi31.attn_res_hip.attn_res_hip",
+        "sglang.srt.layers.moe.topk.biased_grouped_topk",
+        "sglang.srt.layers.quantization.unquant.UnquantizedLinearMethod.apply",
+        "sglang.srt.model_executor.model_runner.ModelRunner.load_model",
+        "sglang.srt.models.kimi_k3.KimiK3LinearModel.forward"
+      ]
+    },
+    "kimi31_flat_dp": {
+      "source_sha": "6321f714ddd9c5da511b0cfefa0ebabc4277cf36",
+      "environment": {
+        "HCU_KIMI31_DAY0": "1",
+        "HCU_KIMI31_FLAT_DP_GATHER": "1"
+      },
+      "expected_hook_targets": [
+        "sglang.srt.distributed.parallel_state.GroupCoordinator._all_gather_into_tensor",
+        "sglang.srt.layers.dp_attention._dp_gather_via_all_gather",
+        "sglang.srt.model_executor.model_runner.ModelRunner.attn_tp_sequence_sharded",
+        "sglang.srt.model_executor.runner.base_cuda_graph_runner.get_batch_sizes_to_capture"
+      ]
+    },
     "kimi31_kda_hipc": {
       "source_sha": "6321f714ddd9c5da511b0cfefa0ebabc4277cf36",
       "environment": {

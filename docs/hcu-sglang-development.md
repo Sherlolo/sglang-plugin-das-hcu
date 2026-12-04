@@ -3222,3 +3222,16 @@ LightOp源码、oracle、初始Triton/Graph基线及六小时调优原件保留�
 独立精度诊断可设置 `HCU_KIMI31_KDA_HIPC_AUDIT_DIR`：同一模型输入下复制SSM，原Triton与native分别递推，Graph内累计输出/完整pool误差与调用次数；阈值沿用输出与BF16 state .002/.02、FP32 state 2e-5/2e-4。需eager warmup初始化，目录内创建flush后逐rank同步导出指标。此模式额外执行参考与复制，只用于精度；正式性能脚本显式清除此变量，不能把audit模式延迟混入性能。
 
 v022补充当前MambaPool的slot0保留合同：实际attention-DP填充可给出[4,0,0,0]，普通Triton和v021会并发写dummy0，完整pool对拍因此失败；保存输入重放确认真实slot最大归一化误差0.0143，失败仅dummy0。新serving私有入口`_packed_decode_reserved_zero`在内核中跳过slot<=0并清零填充输出，保留完整pool（含dummy0）不被填充修改。通用`packed_decode`继续支持唯一有效slot0；不混淆两种合同。shadow参考将框架保留0映射到负sentinel，数值阈值不变。该支持限当前pool保留0的框架合同，未证明其他state-id布局。
+
+## Kimi K3.1 Decode 性能候选快照同步（2026-12-04）
+
+本次以插件提交 `401126d` 为合入基线，来源为本机任务目录中的 `1203/decode-etp/service-ab/candidate/plugin` 快照。按源码差异合入 Day0 注册和运行时模块，保留基线的 KDA HIPC 注册。SGLang 验证来源为 `6321f714ddd9c5da511b0cfefa0ebabc4277cf36`。
+
+- `HCU_KIMI31_DECODE_BACKEND=lightop` 在 Decode 和 Target Verify 中按 shape 分发 Attention Residual、896 专家 Top16 Router、BF16 QKVG 和 KDA 输出投影。投影权重在模型加载后预打包，两条投影路径依赖外部 `_kimi_kda_native`，Residual 和 Router 依赖外部 `_kimi_decode_native`。
+- `HCU_KIMI31_AITER_AG32=1` 接入受拓扑、设备和配置约束的 32-rank AllGather，依赖外部 `private_ag`、原生扩展与 `HCU_KIMI31_AITER_AG32_CONFIG` 指向的配置。快照同时携带 Flat DP Gather/RS 与关联的 fractional AG32 分支。12 月 4 日两套启动配置均关闭 Flat DP 路径。
+- MoE block 对齐扩展 E225 的 B16/48/64 覆盖，并通过外部 `lightop_align_private` 处理空输入和小 B48。同步 DSpark Router BF16 到 FP32 GEMM 的 M48/96/192 门控及分发日志。
+- `HCU_KIMI31_QUALITY_FIXTURE=1` 显式启用外部 fake prefill 测试辅助模块。合入版仅在启用时导入，默认 Day0 启动可直接使用现有依赖。
+
+12 月 3 日历史 32 卡 EP4ETP8、128K/1K fake prefill 对照覆盖四项 Decode kernel 的实际分发。并发 1、2、4 的 TPOT 合测分别下降 3.92%、5.19%、4.02%。固定生成精度对照每轮 1/6 条 token 序列一致，端侧一致性未通过。12 月 4 日两套 4K/1K 快照启动日志均确认四项 Decode 路径及 AG32 命中。本次提交的 GPU、Graph 和整机复测待执行。
+
+本次合入验证通过 L0、离线导览快照检查与 42 项 Kimi 专项测试，其中 9 项因缺少运行时依赖跳过。全量测试与独立基线工作树的失败项目一致，两边均有 81 个失败断言和 13 个错误。

@@ -188,7 +188,18 @@ def around_lightop_router_mode(original, model, input_ids, positions, forward_ba
         _router_lightop_decode.reset(scope)
 
 
-def around_lightop_router(original, gate, hidden_states, *args, **kwargs):
+def _around_lightop_router_impl(original, gate, hidden_states, *args, **kwargs):
+    if _router_lightop_decode.get() and hidden_states.shape[0] in _cold_router_rows():
+        import torch
+        from sglang.srt.runtime_context import get_exec
+        weight=gate.weight
+        if (hidden_states.ndim==2 and hidden_states.shape[1]==7168
+                and weight.shape==(896,7168) and hidden_states.is_cuda
+                and hidden_states.dtype==weight.dtype==torch.bfloat16
+                and hidden_states.is_contiguous() and weight.is_contiguous()
+                and not get_exec().deterministic.enable_deterministic_inference):
+            return _lightop_router_provider(hidden_states.shape[0])(
+                hidden_states,weight,out_dtype=torch.float32)
     if not _router_lightop_decode.get():
         return original(gate, hidden_states, *args, **kwargs)
 
@@ -222,3 +233,23 @@ def _lightop_router_provider(rows):
         "Kimi31 Router uses LightOp for M=%d N=896 K=7168, BF16 to FP32", rows,
     )
     return lightop.gemm
+
+
+_router_contract_seen=set()
+def around_lightop_router(original, gate, hidden_states, *args, **kwargs):
+    result=_around_lightop_router_impl(original,gate,hidden_states,*args,**kwargs)
+    if os.environ.get("HCU_KIMI31_ROUTER_CONTRACT")=="1":
+        key=(tuple(hidden_states.shape),str(hidden_states.dtype),str(gate.weight.dtype),str(result.dtype),gate.tiny_router_gemm_max_tokens,_router_lightop_decode.get())
+        if key not in _router_contract_seen:
+            logging.getLogger(__name__).info("Kimi31 router runtime contract shape=%s input=%s weight=%s output=%s tiny_max=%s decode_scope=%s",*key)
+            _router_contract_seen.add(key)
+    return result
+
+
+@lru_cache(maxsize=1)
+def _cold_router_rows():
+    text=os.environ.get("HCU_KIMI31_ROUTER_LIGHTOP_COLD_MS", "")
+    rows=frozenset(int(x) for x in text.split(",") if x)
+    if not rows.issubset({48,96,192}):
+        raise RuntimeError("Unqualified LightOp cold router M")
+    return rows

@@ -50,6 +50,10 @@ def around_reduce_scatter(original, self, output, input):
 
 
 def around_all_gather(original, self, output, input):
+    if not _shares_storage(input, output):
+        from hcu_sglang.private_ag32 import try_all_gather
+        if try_all_gather(self, output, input):
+            return None
     communicator = _communicator(self, input, 'all_gather_unreg')
     if (communicator is None or _shares_storage(input, output) or input.numel() > 256 * 6144
             or not communicator.should_custom_ag(input)):

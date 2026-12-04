@@ -124,3 +124,13 @@ def register_hooks():
     )
     for name in ("flash_mla_sparse_fwd", "flash_mla_with_kvcache", "get_mla_metadata"):
         HookRegistry.register(f"{backend}._call_{name}", _flashmla_operation(name), HookType.REPLACE)
+
+    from hcu_sglang.kimi31_flat_dp import register_hooks as register_flat_dp
+    register_flat_dp()
+
+    if os.environ.get("HCU_KIMI31_QUALITY_FIXTURE") == "1":
+        import quality_fixture
+        quality_fixture.register_hooks()
+
+    from hcu_sglang import kimi31_decode_lightop
+    kimi31_decode_lightop.register_hooks()
