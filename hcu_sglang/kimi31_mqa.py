@@ -118,8 +118,8 @@ def _ragged_mqa_logits(q, kv, weights, ks, ke):
         ke.to(torch.int32).contiguous(), table, width,
         clean_logits=True, is_prefill=True,
     )
-    columns = torch.arange(width, device=q.device)
-    logits.masked_fill_(columns.unsqueeze(0) < ks.unsqueeze(1), float('-inf'))
+    from .kimi31_prefix_mask import clear_prefix
+    clear_prefix(logits, ks)
     return logits
 
 
