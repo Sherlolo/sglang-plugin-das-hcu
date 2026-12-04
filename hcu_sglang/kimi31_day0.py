@@ -48,6 +48,8 @@ def _warm_blas_before_load(self):
 
 
 def register_hooks():
+    from hcu_sglang.kimi31_kda_hipc import register_hooks as register_kda_hipc
+    register_kda_hipc()
     import os
     os.environ.setdefault("SGLANG_W4A8_TPMOE_BACKEND", "aiter")
     from hcu_sglang.kimi31_graph_compat import register_hooks as register_graph_compat

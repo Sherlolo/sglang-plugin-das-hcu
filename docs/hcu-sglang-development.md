@@ -3209,3 +3209,16 @@ CPU 接口合同、loader 映射与集成分发检查已执行；LightOp align �
 新 kimi16 四实例复验记录：Day-0 AllGather 需接受 upstream 的 rank-major 输出视图，新增连续、dtype/device、元素数守卫，并以 flattened live views 调用 vendor。小型跨节点8rank Fabric AG eager及3次变化输入Graph replay逐位通过。候选normal模式3个真实请求返回巴黎、391、ZEPHYR-7741，均正常stop；属于有限语义验证，不代表真实128k长文质量。实际日志已确认SiTU INT8、latent RMS INT8、attention residual、DSA fused top-k及部分MoE alignment命中；MLA front因stream/资格条件跳过，post因DSA cache布局不兼容跳过。128k输入/128输出、C4/8/16 fake-prefill性能正在对比，不将synthetic KV续写当作语义精度证据。
 
 新四实例本轮限定性能对比完成：TP16/attentionDP2/EP2/ETP8，131072输入/128输出，C4/8/16各一次，fake-prefill synthetic KV，未模拟接受率。输出吞吐基线41.28/79.85/73.39 tok/s，候选45.48/74.78/119.70 tok/s，对应+10.2%/-6.3%/+63.1%；56个性能请求审计失败0。TPOT55.68/64.63/84.14→61.50/75.91/84.25 ms，未改善；接受长度2.59/2.32/2.77→2.22/2.00/2.30，synthetic续写不稳定，不能将差异全部归因于算子，亦不构成稳定收益证明。normal模式3个简单真实请求正确且正常stop，未验证真实128k长文质量。候选服务保留；upstream工作树保持未修改，运行时清单无漂移。MLA front/post当前配置未命中。私有运行记录、原始响应与Excel由本轮任务目录保留，不纳入共享仓库。
+
+
+## 2026-11-29：Kimi KDA HIPC decode 开发中
+
+新增 `kimi31_kda_hipc.py` 的 Day-0 窄 Hook，`HCU_KIMI31_KDA_HIPC=1` 显式启用 packed decode，`HCU_KIMI31_KDA_HIPC_LIBRARY` 指向不可变 LightOp sidecar。当前资格限定 gfx938、H24/K128、BF16输入、FP32 gate 参数、BF16/FP32 pooled state（packed 路径要求头内连续、slot stride 不重叠且为8元素倍数、向量地址对齐；投影支持内层连续的行间隔视图）；默认关闭。ReplaySSM、其他布局/设备/dtype 保留当前有效原函数。运行不从 DAS fork 动态导入实现。
+
+`HCU_KIMI31_KDA_HIPC_VERIFY=1` 另行启用 chain target_verify，要求 sidecar 含 `target_verify`。接受内层连续、token stride可分离的Q/K/V视图，变长int32 cu_seqlens、同类型int32/int64 slot索引；只读 committed state，按实际buffer pitch写逐token快照，保留步间FP32 accumulator并清零Graph padding。tree、ring、不同state/snapshot dtype、非连续state等回退原函数。packed与verify的tile分别由 `HCU_KIMI31_KDA_HIPC_TILE` / `HCU_KIMI31_KDA_HIPC_VERIFY_TILE` 显式选择，当前默认32。packed 另接受 `auto`：FP32 state 使用16；BF16 state 的B1/B4使用16，其余使用32。这是gfx938/H24当前微测选择，默认仍关闭，不能把算子收益推断为模型收益。
+
+LightOp源码、oracle、初始Triton/Graph基线及六小时调优原件保留在私有任务区。v000-v007 packed数值通过，v006性能回退已拒绝；v007亦未追平Triton，不宣称默认启用或模型加速。GPU plugin 合同测试通过16次变化输入/indices的Graph replay、非默认stream、极端gate与BF16/FP32 state；CPU五项路由合同通过。target_verify首测在非连续视图的保守alias检查处拒绝，正在修正资格验证并重测。32卡普通基线已ready，首条真实2k请求正确；四格及128k请求、native实际模型命中和同条件性能仍在进行。历史结果不计作本次精度/性能证明。
+
+独立精度诊断可设置 `HCU_KIMI31_KDA_HIPC_AUDIT_DIR`：同一模型输入下复制SSM，原Triton与native分别递推，Graph内累计输出/完整pool误差与调用次数；阈值沿用输出与BF16 state .002/.02、FP32 state 2e-5/2e-4。需eager warmup初始化，目录内创建flush后逐rank同步导出指标。此模式额外执行参考与复制，只用于精度；正式性能脚本显式清除此变量，不能把audit模式延迟混入性能。
+
+v022补充当前MambaPool的slot0保留合同：实际attention-DP填充可给出[4,0,0,0]，普通Triton和v021会并发写dummy0，完整pool对拍因此失败；保存输入重放确认真实slot最大归一化误差0.0143，失败仅dummy0。新serving私有入口`_packed_decode_reserved_zero`在内核中跳过slot<=0并清零填充输出，保留完整pool（含dummy0）不被填充修改。通用`packed_decode`继续支持唯一有效slot0；不混淆两种合同。shadow参考将框架保留0映射到负sentinel，数值阈值不变。该支持限当前pool保留0的框架合同，未证明其他state-id布局。

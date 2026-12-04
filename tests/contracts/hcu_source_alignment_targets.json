@@ -720,6 +720,19 @@
       "expected_hook_targets": [
         "sglang.srt.model_executor.model_runner.ModelRunner.forward"
       ]
+    },
+    "kimi31_kda_hipc": {
+      "source_sha": "6321f714ddd9c5da511b0cfefa0ebabc4277cf36",
+      "environment": {
+        "HCU_KIMI31_DAY0": "1",
+        "HCU_KIMI31_KDA_HIPC": "1",
+        "HCU_KIMI31_KDA_HIPC_VERIFY": "1",
+        "HCU_KIMI31_KDA_HIPC_LIBRARY": "/explicit/immutable/_flash_kda.so"
+      },
+      "expected_hook_targets": [
+        "sglang.srt.layers.attention.linear.kernels.kda_triton.TritonKDAKernel.packed_decode",
+        "sglang.srt.layers.attention.linear.kernels.kda_triton.TritonKDAKernel.target_verify"
+      ]
     }
   },
   "conditional_profiles": {
